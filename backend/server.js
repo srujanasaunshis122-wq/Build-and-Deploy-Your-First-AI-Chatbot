@@ -20,18 +20,55 @@ app.get('/health', (req, res) => {
 
 /**
  * AI Chat Route
- * This is where the magic happens.
+ * Handles chat completions by forwarding full message history to OpenRouter API.
  */
 app.post('/chat', async (req, res) => {
-  // TODO: Implement the AI chat route
-  // 1. Extract `messages` from req.body
-  // 2. Read API key from process.env.OPENROUTER_API_KEY
-  // 3. POST to https://openrouter.ai/api/v1/chat/completions
-  //    with Authorization: Bearer <key> and the messages array
-  // 4. Return the AI reply as { reply: "..." }
-  
-  // Placeholder response (will be replaced by student)
-  res.status(501).json({ error: "Method Not Implemented" });
+  try {
+    const { messages } = req.body;
+
+    if (!messages || !Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ error: "Messages array is required and cannot be empty." });
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+      return res.status(500).json({ error: "OPENROUTER_API_KEY is not configured on the server." });
+    }
+
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://localhost:3000',
+        'X-Title': 'AI Chatbot'
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-4o-mini',
+        messages: messages
+      })
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      console.error("OpenRouter API error:", errorData);
+      return res.status(response.status).json({
+        error: errorData.error?.message || "Failed to fetch response from AI provider."
+      });
+    }
+
+    const data = await response.json();
+    const reply = data.choices && data.choices[0]?.message?.content;
+
+    if (!reply) {
+      return res.status(502).json({ error: "Invalid response format received from AI provider." });
+    }
+
+    res.json({ reply });
+  } catch (error) {
+    console.error("Error in /chat route:", error);
+    res.status(500).json({ error: "Internal server error occurred while processing your request." });
+  }
 });
 
 app.listen(PORT, () => {

@@ -18,6 +18,11 @@ function renderMessage(role, content) {
     chatDisplay.scrollTop = chatDisplay.scrollHeight;
 }
 
+// Backend API URL - will use localhost in development, or relative/custom URL in deployment
+const API_BASE_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:'
+    ? 'http://localhost:3000'
+    : '';
+
 /**
  * Handle sending the message
  */
@@ -31,14 +36,51 @@ async function sendMessage() {
     // 2. Render user bubble
     renderMessage("user", text);
 
-    // 3. Clear input
+    // 3. Clear input & disable controls during request
     messageInput.value = "";
+    messageInput.disabled = true;
+    sendBtn.disabled = true;
 
-    // TODO: Call your backend /chat route here
-    // Send the full `messages` array — not just the latest message
-    // Hint: fetch('http://localhost:3000/chat', { method: 'POST', ... })
-    // On response: add { role: 'assistant', content: reply } to messages
-    // Render the assistant bubble in chatDisplay
+    // 4. Temporary thinking indicator
+    const loadingMessage = document.createElement('div');
+    loadingMessage.classList.add('message', 'assistant');
+    loadingMessage.textContent = "Thinking...";
+    chatDisplay.appendChild(loadingMessage);
+    chatDisplay.scrollTop = chatDisplay.scrollHeight;
+
+    try {
+        // Send full messages array for conversation context
+        const response = await fetch(`${API_BASE_URL}/chat`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ messages })
+        });
+
+        const data = await response.json();
+        chatDisplay.removeChild(loadingMessage);
+
+        if (response.ok && data.reply) {
+            // Add assistant reply to conversation history
+            messages.push({ role: "assistant", content: data.reply });
+            // Render assistant message bubble
+            renderMessage("assistant", data.reply);
+        } else {
+            const errorText = data.error || "Something went wrong while processing your request.";
+            renderMessage("assistant", `⚠️ ${errorText}`);
+        }
+    } catch (err) {
+        if (loadingMessage.parentNode) {
+            chatDisplay.removeChild(loadingMessage);
+        }
+        console.error("Fetch error:", err);
+        renderMessage("assistant", "⚠️ Unable to connect to the backend server. Please make sure the backend is running.");
+    } finally {
+        messageInput.disabled = false;
+        sendBtn.disabled = false;
+        messageInput.focus();
+    }
 }
 
 // Event Listeners
